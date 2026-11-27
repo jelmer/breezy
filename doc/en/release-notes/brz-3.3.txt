@@ -626,6 +626,12 @@ brz 3.3.26
 
  * ``brz dir`` is now an alias for ``brz ls``, for Windows users used
    to that spelling. (#403766, Jelmer Vernooĳ)
+
+ * ``brz modified`` and ``brz added`` no longer quote filenames
+   containing spaces or special characters. Use ``--null`` with
+   ``xargs -0`` to pass filenames containing spaces safely.
+   (#544297, Jelmer Vernooĳ)
+
 brz 3.3.25
 ##########
 
