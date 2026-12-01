@@ -10,6 +10,10 @@ brz 3.3.26
 
 :3.3.26: UNRELEASED
 
+ * ``brz send -o FILE`` refuses to clobber an existing output file by
+   default, and gains ``--overwrite`` to opt in.
+   (#272662, Jelmer Vernooĳ)
+
  * Add ``urlutils.join_segment_parameters_encoded`` and
    ``urlutils.split_segment_parameters_decoded``, which encode and decode
    segment parameter values, so a value may hold ``/`` or ``,``. Only the
