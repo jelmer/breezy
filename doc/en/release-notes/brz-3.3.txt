@@ -239,6 +239,12 @@ brz 3.3.27
    instead of silently clobbering it. Use ``--output -`` to write to
    stdout or remove the file first. (#272662, Jelmer Vernooĳ)
 
+ * Resolving an ``lp:`` URL when all candidate URLs require a
+   Launchpad login and none is configured now suggests
+   ``brz launchpad-login`` instead of raising the opaque
+   "no supported schemes".
+   (#854713, Jelmer Vernooĳ)
+
 
 brz 3.3.26
 ##########
