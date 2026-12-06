@@ -1772,8 +1772,10 @@ class TagsNotSupported(BzrError):
     )
 
     def __init__(self, branch):
+        from . import urlutils
+
         self.branch = branch
-        self.branch_url = branch.user_url
+        self.branch_url = urlutils.unescape_for_display(branch.user_url, "utf-8")
 
 
 class TagAlreadyExists(BzrError):
