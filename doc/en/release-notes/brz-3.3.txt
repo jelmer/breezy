@@ -10,6 +10,11 @@ brz 3.3.27
 
 :3.3.27: UNRELEASED
 
+ * A bound-branch commit whose local branch is *ahead* of the master
+   now reports that (and suggests ``brz push`` / ``--local``) instead
+   of the misleading ``Bound branch is out of date``.
+   (#309819, Jelmer Vernooĳ)
+
  * ``UpToDateFormat`` now says "The control directory" instead of
    "The branch format", since the format in the message is the
    .bzr metadir, not any individual branch.
