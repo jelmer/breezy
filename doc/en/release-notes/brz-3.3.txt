@@ -10,6 +10,11 @@ brz 3.3.27
 
 :3.3.27: UNRELEASED
 
+ * ``brz log -m``/``--match-bugs`` no longer crashes with
+   ``TypeError`` when a revision has a ``bugs`` property;
+   the (URL, status) tuples are flattened to strings before matching.
+   (#1096121, Jelmer Vernooĳ)
+
  * ``UpToDateFormat`` now says "The control directory" instead of
    "The branch format", since the format in the message is the
    .bzr metadir, not any individual branch.
