@@ -10,6 +10,11 @@ brz 3.3.27
 
 :3.3.27: UNRELEASED
 
+ * ``brz remove-tree --force`` now works on a control directory
+   whose branch has disappeared: it drops the orphaned
+   ``.bzr/checkout`` metadata instead of erroring with
+   ``Not a branch``. (#913978, Jelmer Vernooĳ)
+
  * ``brz remerge`` without arguments now only re-merges the files
    that are still conflicted, leaving manually resolved files
    alone.  (#409555, Jelmer Vernooĳ)
