@@ -801,7 +801,7 @@ Repository:
         # Out of date checkout
         out, err = self.run_bzr("info -v tree/checkout")
         self.assertEqualDiff(
-            """Checkout (format: unnamed)
+            """Checkout (format: unnamed (control=Meta directory format 1, repo={}, branch={}, tree=Working tree format 6))
 Location:
        checkout root: tree/checkout
   checkout of branch: repo/branch
@@ -834,6 +834,8 @@ Branch history:
 Repository:
          0 revisions
 """.format(
+                format.repository_format.get_format_description(),
+                format.get_branch_format().get_format_description(),
                 format.get_branch_format().get_format_description(),
                 format.repository_format.get_format_description(),
             ),
@@ -847,7 +849,7 @@ Repository:
         tree3.add("b")
         out, err = self.run_bzr("info tree/checkout --verbose")
         self.assertEqualDiff(
-            """Checkout (format: unnamed)
+            """Checkout (format: unnamed (control=Meta directory format 1, repo={}, branch={}, tree=Working tree format 6))
 Location:
        checkout root: tree/checkout
   checkout of branch: repo/branch
@@ -881,6 +883,8 @@ Branch history:
 Repository:
          1 revision
 """.format(
+                format.repository_format.get_format_description(),
+                format.get_branch_format().get_format_description(),
                 format.get_branch_format().get_format_description(),
                 format.repository_format.get_format_description(),
                 datestring_first,
@@ -1439,7 +1443,22 @@ Location:
             (False, True): "Lightweight checkout",
             (False, False): "Checkout",
         }[(shared_repo is not None, light_checkout)]
-        format = {True: self._repo_strings, False: "unnamed"}[light_checkout]
+        if light_checkout:
+            format = self._repo_strings
+        else:
+            # Non-lightweight checkouts report "unnamed (control=..., ...)"
+            # because the working-tree format of a checkout doesn't match
+            # any single named format combination.
+            control_descr = lco_tree.controldir._format.get_format_description()
+            repo_descr = lco_tree.branch.repository._format.get_format_description()
+            branch_descr = lco_tree.branch._format.get_format_description()
+            tree_descr = lco_tree._format.get_format_description()
+            format = "unnamed (control={}, repo={}, branch={}, tree={})".format(
+                control_descr.strip(),
+                repo_descr.strip(),
+                branch_descr.strip(),
+                tree_descr.strip(),
+            )
         if repo_locked:
             repo_locked = lco_tree.branch.repository.get_physical_lock_status()
         if repo_locked or branch_locked or tree_locked:

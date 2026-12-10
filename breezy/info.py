@@ -540,7 +540,23 @@ def describe_format(control, repository, branch, tree):
             continue
         candidates.append(key)
     if len(candidates) == 0:
-        return "unnamed"
+        # No single named format matches every component.  Spell out
+        # what each piece looks like so the user can tell which part
+        # is non-standard instead of just seeing "unnamed".
+        parts = ["control={}".format(control._format.get_format_description().strip())]
+        if repository is not None:
+            parts.append(
+                "repo={}".format(repository._format.get_format_description().strip())
+            )
+        if branch is not None:
+            parts.append(
+                "branch={}".format(branch._format.get_format_description().strip())
+            )
+        if tree is not None:
+            parts.append(
+                "tree={}".format(tree._format.get_format_description().strip())
+            )
+        return "unnamed ({})".format(", ".join(parts))
     candidates.sort()
     new_candidates = [
         c for c in candidates if not controldir.format_registry.get_info(c).hidden
