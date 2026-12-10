@@ -1613,6 +1613,7 @@ class ControlDirFormatRegistry(registry.Registry[str, ControlDirFormat, None]):
                     initial_indent="    ",
                     subsequent_indent="    ",
                     break_long_words=False,
+                    break_on_hyphens=False,
                 ),
             )
 

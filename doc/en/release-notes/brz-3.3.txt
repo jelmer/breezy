@@ -75,6 +75,10 @@ brz 3.3.27
    bit direction-centric for operations that may actually push.
    (#669255, Jelmer Vernooĳ)
 
+ * Help text wrapping no longer breaks lines at hyphens, which kept
+   splitting URLs across lines in ``brz help formats`` and
+   ``brz help urlspec``. (#179927, Jelmer Vernooĳ)
+
 
 brz 3.3.26
 ##########
