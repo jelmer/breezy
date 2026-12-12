@@ -19,6 +19,11 @@ brz 3.3.27
    ``possible_transports``, ``local``, ``tag_selector``) instead
    of trailing off at the first one.  (#433796, Jelmer Vernooĳ)
 
+ * ``brz help conflict-types`` no longer tells the reader to run
+   ``brz resolve --auto`` (that option does not exist); the correct
+   command is ``brz resolve`` with no arguments.
+   (#688506, Jelmer Vernooĳ)
+
  * New ``brz apropos KEYWORD`` command searches command and help-topic
    names and their summaries for a keyword (or ``RE:regexp``) and
    lists matches with their first help line.
@@ -157,6 +162,10 @@ brz 3.3.27
    stops a closed stderr (common when breezy is embedded in a GUI)
    from killing the caller. (#603389, Jelmer Vernooĳ)
 
+ * ``InterDifferingSerializer`` now has a class docstring explaining
+   its role as the cross-format fallback fetcher.
+   (#399061, Jelmer Vernooĳ)
+
  * Regression test: ``brz diff -rA..B FILE`` only diffs ``FILE``
    (previously showed the whole tree). (#788747, Jelmer Vernooĳ)
 
@@ -216,6 +225,15 @@ brz 3.3.27
    rather than "Fetching revisions"; "fetch" has always been a
    bit direction-centric for operations that may actually push.
    (#669255, Jelmer Vernooĳ)
+
+ * ``brz remove-tree`` error messages now include the offending
+   location, so passing multiple paths makes it clear which one
+   had no working tree, which was a lightweight checkout, or which
+   was remote. (#521005, Jelmer Vernooĳ)
+
+ * ``brz send --output FILE`` refuses to overwrite an existing file
+   instead of silently clobbering it. Use ``--output -`` to write to
+   stdout or remove the file first. (#272662, Jelmer Vernooĳ)
 
 
 brz 3.3.26
