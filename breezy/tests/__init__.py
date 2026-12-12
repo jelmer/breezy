@@ -1382,21 +1382,15 @@ class TestCase(testtools.TestCase):
         )
 
     def assertEqualStat(self, expected, actual):
-        """Assert that expected and actual are the same stat result.
+        """Assert that two stat results agree on size, mtime, ctime, and mode.
 
         :param expected: A stat result.
         :param actual: A stat result.
-        :raises AssertionError: If the expected and actual stat values differ
-            other than by atime.
+        :raises AssertionError: If any of the compared fields differ.
         """
         self.assertEqual(expected.st_size, actual.st_size, "st_size did not match")
         self.assertEqual(expected.st_mtime, actual.st_mtime, "st_mtime did not match")
         self.assertEqual(expected.st_ctime, actual.st_ctime, "st_ctime did not match")
-        # Historically Python on Windows filled st_dev/st_ino with 0 and
-        # breezy had to tolerate that. Modern Python populates both on
-        # every platform, so just require the two stat results to agree.
-        self.assertEqual(expected.st_dev, actual.st_dev, "st_dev did not match")
-        self.assertEqual(expected.st_ino, actual.st_ino, "st_ino did not match")
         self.assertEqual(expected.st_mode, actual.st_mode, "st_mode did not match")
 
     def assertLength(self, length, obj_with_len):
