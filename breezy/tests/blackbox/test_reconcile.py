@@ -29,8 +29,17 @@ class TrivialTest(tests.TestCaseWithTransport):
 
         _os.mkdir("sub")
         out, err = self.run_bzr("reconcile", working_dir="sub")
-        self.assertContainsRe(out, "Reconciling branch ")
-        self.assertContainsRe(out, "Reconciliation complete")
+        inventory_status = (
+            "Inventory ok.\n" if t.branch.repository._reconcile_backsup_inventory else ""
+        )
+        self.assertEqual(
+            f"Reconciling branch {t.branch.base}\n"
+            "revision_history ok.\n"
+            f"Reconciling repository {t.controldir.root_transport.base}\n"
+            f"{inventory_status}"
+            "Reconciliation complete.\n",
+            out,
+        )
         self.assertEqualDiff(err, "")
 
     def test_trivial_reconcile(self):
