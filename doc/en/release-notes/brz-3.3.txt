@@ -75,6 +75,10 @@ brz 3.3.27
    bit direction-centric for operations that may actually push.
    (#669255, Jelmer Vernooĳ)
 
+ * ``brz conflicts`` now suggests ``brz resolve X`` for conflicts
+   encountered when adding a file or adding files to a missing directory.
+   (#677787, Jelmer Vernooĳ)
+
 
 brz 3.3.26
 ##########
