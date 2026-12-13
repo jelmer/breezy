@@ -75,6 +75,10 @@ brz 3.3.27
    bit direction-centric for operations that may actually push.
    (#669255, Jelmer Vernooĳ)
 
+ * ``brz --profile-imports`` prints an error to stderr and exits with status
+   1 when the optional ``profile_imports`` module isn't installed.
+   (#588278, Jelmer Vernooĳ)
+
 
 brz 3.3.26
 ##########
