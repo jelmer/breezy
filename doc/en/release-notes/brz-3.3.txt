@@ -12,6 +12,10 @@ brz 3.3.27
 
  * Drop support for Python 3.10. (Jelmer Vernooĳ)
 
+ * git: tags on a remote repository reached over HTTP are peeled again.
+   An annotated tag resolved to the tag object rather than the commit it
+   points at. (Jelmer Vernooĳ)
+
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
    ``{this}``, ``{other}``, ``{result}``, and ``{this_temp}``

@@ -22,6 +22,7 @@ import time
 from io import BytesIO, StringIO
 
 from dulwich import porcelain
+from dulwich.client import FetchPackResult, LsRemoteResult
 from dulwich.errors import HangupException
 from dulwich.repo import Repo as GitRepo
 
@@ -46,11 +47,15 @@ from ..remote import (
     HeadUpdateFailed,
     ProtectedBranchHookDeclined,
     RemoteGitBranchFormat,
+    RemoteGitControlDirFormat,
+    RemoteGitDir,
     RemoteGitError,
     _git_url_and_path_from_transport,
     parse_git_error,
     parse_git_hangup,
+    remote_refs_dict_to_container,
     split_git_url,
+    update_refs_container,
 )
 from ..tree import MissingNestedTree
 
@@ -733,6 +738,75 @@ class PushToRemoteFromBzrTests(PushToRemoteBase, TestCaseWithTransport):
 
 class PushToRemoteFromGitTests(PushToRemoteBase, TestCaseWithTransport):
     _from_format = "git"
+
+
+class RefsOnlyClient:
+    """A git client that lists peeled tags, but does not return them from a fetch."""
+
+    def get_refs(self, path):
+        return LsRemoteResult(
+            {
+                b"refs/tags/v1.0": b"55dcc6bf963f922e1ed5c4bbaaefcfacef57b1d7",
+                b"refs/tags/v1.0^{}": b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262",
+            },
+            {},
+        )
+
+    def fetch_pack(self, path, determine_wants, graph_walker, pack_data, progress=None):
+        return FetchPackResult(
+            {b"refs/tags/v1.0": b"55dcc6bf963f922e1ed5c4bbaaefcfacef57b1d7"}, {}, None
+        )
+
+
+class RemoteRefsContainerTests(TestCaseWithTransport):
+    def test_peeled_tags(self):
+        controldir = RemoteGitDir(
+            self.get_transport(), RemoteGitControlDirFormat(), RefsOnlyClient(), "/"
+        )
+        self.assertEqual(
+            b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262",
+            controldir.get_peeled(b"refs/tags/v1.0"),
+        )
+        self.assertEqual(
+            {b"refs/tags/v1.0": b"55dcc6bf963f922e1ed5c4bbaaefcfacef57b1d7"},
+            controldir.get_refs_container().as_dict(),
+        )
+
+    def test_peeled_tags_after_fetch(self):
+        controldir = RemoteGitDir(
+            self.get_transport(), RemoteGitControlDirFormat(), RefsOnlyClient(), "/"
+        )
+        controldir.fetch_pack(lambda refs: [], None, lambda data: None)
+        self.assertEqual(
+            b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262",
+            controldir.get_peeled(b"refs/tags/v1.0"),
+        )
+        controldir.fetch_pack(lambda refs: [], None, lambda data: None)
+        self.assertEqual(
+            b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262",
+            controldir.get_peeled(b"refs/tags/v1.0"),
+        )
+
+    def test_update_keeps_peeled_of_unchanged_tags(self):
+        container = remote_refs_dict_to_container(
+            {
+                b"refs/tags/v1.0": b"55dcc6bf963f922e1ed5c4bbaaefcfacef57b1d7",
+                b"refs/tags/v1.0^{}": b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262",
+                b"refs/tags/v2.0": b"a90fa2d900a17e99b433217e988c4eb4a2e9a097",
+                b"refs/tags/v2.0^{}": b"28237f4dc30d0d462658d6b937b08a0f0b6ef55a",
+            }
+        )
+        update_refs_container(
+            container,
+            {
+                b"refs/tags/v1.0": b"55dcc6bf963f922e1ed5c4bbaaefcfacef57b1d7",
+                b"refs/tags/v2.0": b"b0931cadc54336e78a1d980420e3268903b57a50",
+            },
+        )
+        self.assertEqual(
+            {b"refs/tags/v1.0": b"2f3dc7a53fb752a6961d3a56683df46d4d3bf262"},
+            container._peeled,
+        )
 
 
 class RemoteControlDirTests(TestCaseWithTransport):
