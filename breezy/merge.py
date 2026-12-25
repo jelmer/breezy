@@ -684,8 +684,15 @@ class Merger:
             kwargs["cherrypick"] = (
                 not self.base_is_ancestor or not self.base_is_other_ancestor
             )
-        if self._is_criss_cross and getattr(
-            self.merge_type, "supports_lca_trees", False
+        # Merging with multiple LCA trees matches up entries by file id. Without
+        # those, do a regular three-way merge against the unique LCA.
+        if (
+            self._is_criss_cross
+            and getattr(self.merge_type, "supports_lca_trees", False)
+            and all(
+                tree.supports_file_ids
+                for tree in (self.this_tree, self.base_tree, self.other_tree)
+            )
         ):
             kwargs["lca_trees"] = self._lca_trees
         return self.merge_type(change_reporter=self.change_reporter, **kwargs)
