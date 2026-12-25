@@ -942,7 +942,7 @@ class Merge3Merger:
                     trans_id = self.tt.trans_id_file_id(file_id)
                 elif paths3[2]:
                     trans_id = self.tt.trans_id_tree_path(paths3[2])
-                elif paths3[1]:
+                elif paths3[1] and not self._is_unrelated_in_this(paths3[1]):
                     trans_id = self.tt.trans_id_tree_path(paths3[1])
                 else:
                     trans_id = self.tt.assign_id()
@@ -958,6 +958,13 @@ class Merge3Merger:
                 )
         self.tt.fixup_new_roots()
         self._finish_computing_transform()
+
+    def _is_unrelated_in_this(self, path):
+        """Check if a file added in OTHER has another file in its place in THIS."""
+        return (
+            self.this_tree.is_versioned(path)
+            and self.other_tree.kind(path) != "directory"
+        )
 
     def _finish_computing_transform(self):
         """Finalize the transform and report the changes.
@@ -1112,6 +1119,16 @@ class Merge3Merger:
             from_other = _mod_tree.find_previous_paths(
                 self.other_tree, self.this_tree, in_other
             )
+            # A file that THIS got from BASE is not the one OTHER added, even
+            # if their contents are similar.
+            in_this = [path for path in from_other.values() if path is not None]
+            origins = _mod_tree.find_previous_paths(
+                self.this_tree, self.base_tree, in_this
+            )
+            from_other = {
+                path: None if origins.get(this_path) is not None else this_path
+                for path, this_path in from_other.items()
+            }
         return [
             from_base[c.path[0]] if c.path[0] is not None else from_other[c.path[1]]
             for c in changes

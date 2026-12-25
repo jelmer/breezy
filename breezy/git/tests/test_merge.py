@@ -139,6 +139,64 @@ class GitRenameMergeTests(GitMergeTestBase):
         self.assertIsNotNone(merger)
 
 
+class GitUnrelatedFileMergeTests(GitMergeTestBase):
+    """OTHER adds a file that looks like a different file in THIS."""
+
+    def _merge_similar(self, mutate):
+        wt = self._make_local([("a.txt", LONG_CONTENT)])
+        base_rev = wt.last_revision()
+        self.build_tree_contents([("local/a.txt", LONG_CONTENT.upper() + b"this\n")])
+        wt.commit("rewrite")
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        return self._merge(wt, base_rev, other_tree)
+
+    def _add_b(self, other_wt):
+        self.build_tree_contents([("other/b.txt", LONG_CONTENT.upper())])
+        other_wt.add(["b.txt"])
+
+    def test_original_removed_in_other(self):
+        def mutate(other_wt):
+            other_wt.remove(["a.txt"], keep_files=False)
+            self._add_b(other_wt)
+
+        merger = self._merge_similar(mutate)
+        self.assertEqual(
+            ["Contents conflict in a.txt"],
+            [c.describe() for c in merger.cooked_conflicts],
+        )
+        self.assertFileEqual(LONG_CONTENT.upper() + b"this\n", "local/a.txt.THIS")
+        self.assertFileEqual(LONG_CONTENT.upper(), "local/b.txt")
+
+    def test_original_unchanged_in_other(self):
+        merger = self._merge_similar(self._add_b)
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFileEqual(LONG_CONTENT.upper() + b"this\n", "local/a.txt")
+        self.assertFileEqual(LONG_CONTENT.upper(), "local/b.txt")
+
+    def test_renamed_over_in_this(self):
+        """THIS renamed a file to the path of a file that OTHER added."""
+        wt = self._make_local([("a.txt", LONG_CONTENT)])
+        base_rev = wt.last_revision()
+        wt.rename_one("a.txt", "b.txt")
+        wt.commit("rename")
+
+        def mutate(other_wt):
+            self.build_tree_contents(
+                [("other/a.txt", LONG_CONTENT + b"other\n"), ("other/b.txt", b"new\n")]
+            )
+            other_wt.add(["b.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual(1, len(merger.cooked_conflicts))
+        contents = set()
+        for name in ("b.txt", "b.txt.moved"):
+            with open(wt.abspath(name), "rb") as f:
+                contents.add(f.read())
+        self.assertEqual({b"new\n", LONG_CONTENT + b"other\n"}, contents)
+
+
 class GitKindChangeMergeTests(GitMergeTestBase):
     """A path that changes between a file and a directory."""
 
