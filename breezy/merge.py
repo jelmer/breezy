@@ -1019,6 +1019,8 @@ class Merge3Merger:
             )
 
         changes = list(iterator)
+        if not all_inventory_trees:
+            changes = self._combine_kind_changes(changes)
         this_paths = self._find_this_paths(changes)
 
         for change, this_path in zip(changes, this_paths, strict=True):
@@ -1065,6 +1067,33 @@ class Merge3Merger:
                 executable3,
                 change.copied,
             )
+
+    @staticmethod
+    def _combine_kind_changes(changes):
+        """Combine the removal and addition of a path into a single change.
+
+        Path-based trees report a file that was replaced by a directory, or
+        the other way around, as two separate changes.
+        """
+        removed = {c.path[0]: c for c in changes if c.path[1] is None}
+        added = {c.path[1]: c for c in changes if c.path[0] is None}
+        ret = []
+        for change in changes:
+            base_path, other_path = change.path
+            if base_path is None and other_path in removed:
+                old = removed[other_path]
+                change = _mod_tree.TreeChange(
+                    path=(other_path, other_path),
+                    changed_content=True,
+                    versioned=(old.versioned[0], change.versioned[1]),
+                    name=(old.name[0], change.name[1]),
+                    kind=(old.kind[0], change.kind[1]),
+                    executable=(old.executable[0], change.executable[1]),
+                )
+            elif other_path is None and base_path in added:
+                continue
+            ret.append(change)
+        return ret
 
     def _find_this_paths(self, changes):
         """Find the path in THIS for each of a list of changes.

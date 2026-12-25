@@ -666,6 +666,9 @@ brz 3.3.27
  * ``brz commit -F`` no longer crashes if the message file has CRLF line
    endings. (Jelmer Vernooĳ)
 
+ * git: Merging a branch that replaced a file with a directory of the same name
+   no longer fails with "Not a directory". (#2194095, Jelmer Vernooĳ)
+
  * ``brz unknowns`` now prints paths verbatim instead of wrapping
    names with "unusual" characters (spaces, ``+``, ``#``, ...) in
    double quotes, matching ``brz modified`` and ``brz added``.
