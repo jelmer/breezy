@@ -74,6 +74,10 @@ class FakeHTTPConnection(urllib.HTTPConnection):
         """Ignores the writes on the socket."""
         pass
 
+    def _is_dropped(self):
+        """The socket is not a real one that can be checked."""
+        return False
+
 
 class TestResponseFileIter(tests.TestCase):
     def test_iter_empty(self):
