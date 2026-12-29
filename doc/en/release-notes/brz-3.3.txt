@@ -20,6 +20,9 @@ brz 3.3.27
    not checked out, and reverting to a tree with submodules.
    (Jelmer Vernooĳ)
 
+ * git: Speed up reverting many files, by no longer reading the whole
+   tree again for each of them. (Jelmer Vernooĳ)
+
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
    ``{this}``, ``{other}``, ``{result}``, and ``{this_temp}``

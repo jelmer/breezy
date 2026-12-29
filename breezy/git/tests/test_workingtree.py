@@ -210,6 +210,35 @@ class GitWorkingTreeTests(TestCaseWithTransport):
         self.assertFalse(self.tree.is_versioned("d/sub/f"))
         self.assertTrue(self.tree.is_versioned("g"))
 
+    def _count_revert_snapshots(self, name, count):
+        """Count how often a tree is read to revert changed and added files."""
+        tree = self.make_branch_and_tree(name, format="git")
+        names = [f"changed{i}" for i in range(count)]
+        self.build_tree_contents([(f"{name}/{n}", b"old") for n in names])
+        tree.add(names)
+        tree.commit("Add files")
+        self.build_tree_contents([(f"{name}/{n}", b"new") for n in names])
+        added = [f"added{i}" for i in range(count)]
+        self.build_tree([f"{name}/{n}" for n in added])
+        tree.add(added)
+        calls = []
+        orig = tree.git_snapshot
+
+        def git_snapshot(*args, **kwargs):
+            calls.append(args)
+            return orig(*args, **kwargs)
+
+        self.overrideAttr(tree, "git_snapshot", git_snapshot)
+        tree.revert()
+        self.assertEqual([b"old"] * count, [tree.get_file_text(n) for n in names])
+        return len(calls)
+
+    def test_revert_many_files(self):
+        self.assertEqual(
+            self._count_revert_snapshots("few", 1),
+            self._count_revert_snapshots("many", 5),
+        )
+
 
 class GitWorkingTreeFileTests(TestCaseWithTransport):
     def setUp(self):
