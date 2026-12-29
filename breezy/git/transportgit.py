@@ -165,6 +165,7 @@ class TransportRefsContainer(RefsContainer):
         self.worktree_transport = worktree_transport
         self._packed_refs = None
         self._peeled_refs = None
+        self._packed_refs_key = None
 
     def __repr__(self):
         return "{}({!r})".format(self.__class__.__name__, self.transport)
@@ -206,6 +207,18 @@ class TransportRefsContainer(RefsContainer):
         keys.update(self.get_packed_refs())
         return keys
 
+    def _current_packed_refs_key(self):
+        """Identify the current packed-refs file, to notice when it is replaced.
+
+        :return: None if there is no such file, or if it is not local; looking
+            at a remote file for every ref would be slow.
+        """
+        try:
+            st = os.stat(self.transport.local_abspath("packed-refs"))
+        except (NotLocalUrl, FileNotFoundError):
+            return None
+        return (st.st_ino, st.st_dev, st.st_size, st.st_mtime_ns)
+
     def get_packed_refs(self):
         """Get contents of the packed-refs file.
 
@@ -214,8 +227,11 @@ class TransportRefsContainer(RefsContainer):
         :note: Will return an empty dictionary when no packed-refs file is
             present.
         """
-        # TODO: invalidate the cache on repacking
-        if self._packed_refs is None:
+        # Another process may have packed the refs. Get the key before reading
+        # the file, so that it is read again if it is replaced in between.
+        key = self._current_packed_refs_key()
+        if self._packed_refs is None or key != self._packed_refs_key:
+            self._packed_refs_key = key
             # set both to empty because we want _peeled_refs to be
             # None if and only if _packed_refs is also None.
             self._packed_refs = {}

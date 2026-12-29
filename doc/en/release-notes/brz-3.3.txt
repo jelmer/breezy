@@ -20,6 +20,10 @@ brz 3.3.27
    existing refs in the target rather than those in the source, and support
    deleting refs. (Jelmer Vernooĳ)
 
+ * git: Notice when another process packs the refs of a local repository that
+   is already open, e.g. with ``git gc``, rather than using an old revision or
+   none at all. (Jelmer Vernooĳ)
+
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.
    (Jelmer Vernooĳ)
