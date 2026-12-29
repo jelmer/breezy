@@ -16,10 +16,14 @@
 
 """Tests for merging git branches."""
 
+import functools
 import os
+
+from dulwich.diff_tree import RenameDetector
 
 from ...merge import Merge3Merger
 from ...tests import TestCaseWithTransport
+from .. import tree as git_tree
 
 LONG_CONTENT = b"\n".join(f"line{i}".encode() for i in range(50)) + b"\n"
 
@@ -107,6 +111,34 @@ class GitRenameMergeTests(GitMergeTestBase):
         self.assertEqual([], list(merger.cooked_conflicts))
         self.assertFalse(os.path.exists(wt.abspath("a.txt")))
         with open(wt.abspath("b.txt"), "rb") as f:
+            self.assertEqual(LONG_CONTENT + b"appended\n", f.read())
+
+    def test_rename_in_other_detected_inconsistently(self):
+        """The rename in OTHER is too large to detect when comparing with BASE."""
+        self.overrideAttr(
+            git_tree,
+            "RenameDetector",
+            functools.partial(RenameDetector, max_files=1),
+        )
+        wt = self._make_local([("old/a.txt", LONG_CONTENT)])
+        base_rev = wt.last_revision()
+
+        def mutate(other_wt):
+            os.mkdir(other_wt.abspath("new"))
+            os.rename(other_wt.abspath("old/a.txt"), other_wt.abspath("new/b.txt"))
+            os.rmdir(other_wt.abspath("old"))
+            self.build_tree_contents(
+                [("other/new/b.txt", LONG_CONTENT + b"appended\n")]
+            )
+            other_wt.remove(["old/a.txt"])
+            other_wt.add(["new", "new/b.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFalse(os.path.exists(wt.abspath("old/a.txt")))
+        with open(wt.abspath("new/b.txt"), "rb") as f:
             self.assertEqual(LONG_CONTENT + b"appended\n", f.read())
 
     def test_rename_in_other_modify_in_this(self):

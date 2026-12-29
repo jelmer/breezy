@@ -1083,6 +1083,14 @@ class Merge3Merger:
             from_other = _mod_tree.find_previous_paths(
                 self.other_tree, self.this_tree, in_other
             )
+            # A path in THIS that comes from BASE can't also be the counterpart
+            # of a file that is new in OTHER. Without file ids that can happen
+            # when a rename is only detected between some of the trees.
+            taken = {path for path in from_base.values() if path is not None}
+            from_other = {
+                path: None if this_path in taken else this_path
+                for path, this_path in from_other.items()
+            }
         return [
             from_base[c.path[0]] if c.path[0] is not None else from_other[c.path[1]]
             for c in changes

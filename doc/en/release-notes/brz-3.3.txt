@@ -10,6 +10,9 @@ brz 3.3.27
 
 :3.3.27: UNRELEASED
 
+ * Fix ``MalformedTransform`` when merging a git branch in which so much
+   changed that some renames are not detected. (Jelmer Vernooĳ)
+
  * Drop support for Python 3.10. (Jelmer Vernooĳ)
 
  * gitlab: Listing or creating merge proposals for a project that has merge
