@@ -863,6 +863,7 @@ class Merge3Merger:
         self.other_branch = other_branch
         self._raw_conflicts = []
         self.cooked_conflicts = []
+        self._other_path_trans_ids = {}
         self.reprocess = reprocess
         self.show_base = show_base
         self._lca_trees = lca_trees
@@ -910,6 +911,24 @@ class Merge3Merger:
         # One hook for each registered one plus our default merger
         hooks = [factory(self) for factory in factories] + [self]
         self.active_hooks = [hook for hook in hooks if hook is not None]
+        # Pre-allocate fresh trans_ids for new-in-OTHER paths on path-based
+        # trees so they do not alias an existing entry at the same path in
+        # THIS, while still letting children find a newly created parent
+        # directory regardless of entry order.
+        self._other_path_trans_ids = {}
+        for (
+            file_id,
+            _changed,
+            paths3,
+            _parents3,
+            _names3,
+            _executable3,
+            copied,
+        ) in entries:
+            if file_id is not None and self.this_tree.supports_file_ids:
+                continue
+            if (copied or not paths3[2]) and paths3[1]:
+                self._other_path_trans_ids[paths3[1]] = self.tt.assign_id()
         with ui.ui_factory.nested_progress_bar() as child_pb:
             for num, (
                 file_id,
@@ -932,18 +951,17 @@ class Merge3Merger:
                 # trees route through ``trans_id_file_id`` so downstream
                 # parent lookups (see ``_merge_names``) pick up the same
                 # trans_id as a sibling rename / creation. Path-based
-                # trees (git, MemoryTree) key directly off the path —
+                # trees (git, MemoryTree) key directly off THIS's path;
                 # any ``file_id`` the iterator might have attached is
-                # synthetic and redundant. Prefer THIS's path; fall back
-                # to OTHER's (for new-in-OTHER files) so siblings that
-                # subsequently look up the same path hit the same
-                # trans_id.
+                # synthetic and redundant. New-in-OTHER entries use the
+                # fresh trans_ids pre-allocated above so they do not alias
+                # an existing entry at the same path in THIS.
                 if file_id is not None and self.this_tree.supports_file_ids:
                     trans_id = self.tt.trans_id_file_id(file_id)
                 elif paths3[2]:
                     trans_id = self.tt.trans_id_tree_path(paths3[2])
                 elif paths3[1]:
-                    trans_id = self.tt.trans_id_tree_path(paths3[1])
+                    trans_id = self._other_path_trans_ids[paths3[1]]
                 else:
                     trans_id = self.tt.assign_id()
                 # Try merging each entry
@@ -1083,9 +1101,10 @@ class Merge3Merger:
             from_other = _mod_tree.find_previous_paths(
                 self.other_tree, self.this_tree, in_other
             )
-            # A path in THIS that comes from BASE can't also be the counterpart
-            # of a file that is new in OTHER. Without file ids that can happen
-            # when a rename is only detected between some of the trees.
+            # A path in THIS matched from a BASE entry in ``changes`` can't
+            # also be the counterpart of a file that is new in OTHER. Without
+            # file ids that can happen when a rename is only detected between
+            # some of the trees.
             taken = {path for path in from_base.values() if path is not None}
             from_other = {
                 path: None if this_path in taken else this_path
@@ -1419,13 +1438,17 @@ class Merge3Merger:
         """Resolve a parent directory path in ``tree`` to a trans_id.
 
         When the source tree carries file ids, route through
-        ``trans_id_file_id`` so that the same directory — possibly not yet
-        present in THIS but created earlier in the same merge run — maps to
-        a single trans_id. For path-based trees, fall back to
+        ``trans_id_file_id`` so that the same directory -- possibly not yet
+        present in THIS but created earlier in the same merge run -- maps to
+        a single trans_id. For path-based trees, check new-in-OTHER entries
+        first so children attach to a newly created directory rather than
+        aliasing an existing entry in THIS, then fall back to
         ``trans_id_tree_path``.
         """
         if parent_path is None:
             return None
+        if tree is self.other_tree and parent_path in self._other_path_trans_ids:
+            return self._other_path_trans_ids[parent_path]
         if tree.supports_file_ids:
             parent_id = tree.path2id(parent_path)
             if parent_id is not None:
