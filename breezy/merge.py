@@ -926,11 +926,22 @@ class Merge3Merger:
                 copied,
             ) in enumerate(entries):
                 if copied:
-                    # Treat copies as simple adds for now
-                    paths3 = (None, paths3[1], None)
-                    parents3 = (None, parents3[1], None)
-                    names3 = (None, names3[1], None)
-                    executable3 = (None, executable3[1], None)
+                    # Treat copies as simple adds for now. THIS can have a file
+                    # at the same path, but it is not related to the original.
+                    this_path = (
+                        paths3[1]
+                        if paths3[1] is not None
+                        and self.this_tree.is_versioned(paths3[1])
+                        else None
+                    )
+                    paths3 = (None, paths3[1], this_path)
+                    parents3 = (None, parents3[1], _path_dirname(this_path))
+                    names3 = (None, names3[1], _path_basename(this_path))
+                    executable3 = (
+                        None,
+                        executable3[1],
+                        _safe_executable(self.this_tree, this_path),
+                    )
                     changed = True
                     copied = False
                 # Resolve a trans_id for this entry. Inventory-backed
