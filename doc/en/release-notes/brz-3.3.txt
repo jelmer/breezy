@@ -936,6 +936,9 @@ brz 3.3.27
    the current directory, and that ``--recursive`` is needed when
    pointing at a shared repository rather than a colocated set.
    (#888411, Jelmer Vernooĳ)
+ * git: Merging no longer fails with ``MalformedTransform`` when the other
+   branch adds a file that is similar to an existing, unrelated file.
+   (#2193389, Jelmer Vernooĳ)
 
  * Progress messages during fetch/push say "Transferring revisions"
    rather than "Fetching revisions"; "fetch" has always been a

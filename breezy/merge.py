@@ -1124,13 +1124,14 @@ class Merge3Merger:
             from_other = _mod_tree.find_previous_paths(
                 self.other_tree, self.this_tree, in_other
             )
-            # A path in THIS matched from a BASE entry in ``changes`` can't
-            # also be the counterpart of a file that is new in OTHER. Without
-            # file ids that can happen when a rename is only detected between
-            # some of the trees.
-            taken = {path for path in from_base.values() if path is not None}
+            # A file that THIS got from BASE is not the one OTHER added, even
+            # if their contents are similar.
+            in_this = [path for path in from_other.values() if path is not None]
+            origins = _mod_tree.find_previous_paths(
+                self.this_tree, self.base_tree, in_this
+            )
             from_other = {
-                path: None if this_path in taken else this_path
+                path: None if origins.get(this_path) is not None else this_path
                 for path, this_path in from_other.items()
             }
         return [
