@@ -348,6 +348,62 @@ class GitAddDeleteMergeTests(GitMergeTestBase):
         with open(wt.abspath("a.txt"), "rb") as f:
             self.assertEqual(b"keep\nother\n", f.read())
 
+    def test_copy_in_other_add_in_this(self):
+        """OTHER copies a file to a path where THIS adds another one."""
+        contents = b"".join(b"line %d\n" % i for i in range(30))
+        this_contents = contents.replace(b"line 5\n", b"fixed\n")
+        wt = self._make_local([("a.txt", contents)])
+        base_rev = wt.last_revision()
+
+        self.build_tree_contents([("local/copy.txt", this_contents)])
+        wt.add(["copy.txt"])
+        wt.commit("add copy.txt")
+
+        def mutate(other_wt):
+            # Modifying a.txt is needed for the change to be detected as a
+            # copy rather than a plain add.
+            self.build_tree_contents(
+                [("other/a.txt", b"first\n" + contents), ("other/copy.txt", contents)]
+            )
+            other_wt.add(["copy.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual(["copy.txt"], [c.path for c in merger.cooked_conflicts])
+        self.assertFileEqual(this_contents, "local/copy.txt.THIS")
+        self.assertFileEqual(contents, "local/copy.txt.OTHER")
+        with open(wt.abspath("copy.txt"), "rb") as f:
+            merged = f.read()
+        self.assertIn(b"<<<<<<< TREE", merged)
+        self.assertIn(b">>>>>>> MERGE-SOURCE", merged)
+
+    def test_copy_in_other_identical_add_in_this(self):
+        """OTHER copies a file; THIS adds the same path with identical content.
+
+        No spurious conflict: the content matches, so the merge just keeps
+        the file as-is.
+        """
+        contents = b"".join(b"line %d\n" % i for i in range(30))
+        wt = self._make_local([("a.txt", contents)])
+        base_rev = wt.last_revision()
+
+        self.build_tree_contents([("local/copy.txt", contents)])
+        wt.add(["copy.txt"])
+        wt.commit("add copy.txt")
+
+        def mutate(other_wt):
+            self.build_tree_contents(
+                [("other/a.txt", b"first\n" + contents), ("other/copy.txt", contents)]
+            )
+            other_wt.add(["copy.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFileEqual(contents, "local/copy.txt")
+
     def test_delete_in_other_unchanged_in_this(self):
         """OTHER deletes a file THIS leaves alone — file is removed."""
         wt = self._make_local([("a.txt", b"a\n"), ("b.txt", b"b\n")])

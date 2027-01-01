@@ -31,6 +31,8 @@ brz 3.3.27
  * git: Notice when another process packs the refs of a local repository that
    is already open, e.g. with ``git gc``, rather than using an old revision or
    none at all. (Jelmer Vernooĳ)
+ * git: When merging a branch that copied a file, don't silently overwrite
+   a different file that was added at the same path. (Jelmer Vernooĳ)
 
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.
