@@ -25,6 +25,7 @@ brz 3.3.27
 
  * git: Support checking out, merging and importing files with names that are
    not Unicode normalized. (Jelmer Vernooĳ)
+ * git: Fix replacing a submodule with a directory. (Jelmer Vernooĳ)
 
  * git: Fix a crash when comparing a preview tree with symlinks that were
    renamed or are otherwise unchanged. (Jelmer Vernooĳ)

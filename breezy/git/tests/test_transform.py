@@ -155,3 +155,33 @@ class UnnormalizedPathTests(TestCaseWithTransport):
             tt.new_file("a\u030a", tt.root, [b"contents"], b"")
             tt.apply()
         self.assertEqual(["", "a\u030a"], sorted(tree.all_versioned_paths()))
+
+
+class ReplaceSubmoduleTests(TestCaseWithTransport):
+    def test_with_directory(self):
+        tree = self.make_branch_and_tree("tree", format="git")
+        submodule = self.make_branch_and_tree("tree/sub", format="git")
+        self.build_tree(["tree/sub/a"])
+        submodule.add(["a"])
+        submodule.commit("Initial commit")
+        tree.add_reference(submodule)
+        tree.commit("Add submodule")
+
+        with tree.transform() as tt:
+            sub = tt.trans_id_tree_path("sub")
+            self._delete(tt, "sub")
+            tt.create_directory(sub)
+            new = tt.trans_id_tree_path("sub/new")
+            tt.create_file([b"contents"], new)
+            tt.version_file(new)
+            tt.apply()
+
+        self.assertFileEqual(b"contents", "tree/sub/new")
+        with tree.lock_read():
+            self.assertEqual({"", "sub", "sub/new"}, set(tree.all_versioned_paths()))
+
+    def _delete(self, tt, path):
+        tt.delete_contents(tt.trans_id_tree_path(path))
+        if os.path.isdir(f"tree/{path}"):
+            for name in os.listdir(f"tree/{path}"):
+                self._delete(tt, f"{path}/{name}")
