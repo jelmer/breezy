@@ -25,6 +25,9 @@ brz 3.3.27
 
  * git: Fix a crash when comparing a preview tree with symlinks that were
    renamed or are otherwise unchanged. (Jelmer Vernooĳ)
+ * http: Open a new connection if the server closed the previous one while
+   it was idle, rather than failing when the body of the request can't be
+   sent again. (Jelmer Vernooĳ)
 
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.

@@ -24,6 +24,7 @@ transport implementation, http protocol versions and authentication schemes.
 # TODO: What about renaming to breezy.tests.transport.http ?
 
 import io
+import select
 import socket
 import sys
 import threading
@@ -629,6 +630,43 @@ class TestPostBodyNotResent(TestSpecificRequestHandler):
             t.abspath("foo"),
             body=iter([b"pack", b"data"]),
         )
+        self.assertEqual([b"packdata"], server.post_bodies)
+
+
+class DropIdleConnectionRequestHandler(RecordBodyThenCloseRequestHandler):
+    """Close the connection after a response, without announcing that."""
+
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        self.close_connection = 1
+
+    def do_POST(self):
+        super().do_POST()
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class TestDroppedConnection(TestSpecificRequestHandler):
+    """Reconnect if the server closed the connection since the last request."""
+
+    _req_handler_class = DropIdleConnectionRequestHandler
+    _protocol_version = "HTTP/1.1"
+
+    def test_post_iterator(self):
+        server = self.get_readonly_server()
+        server.post_bodies = []
+        t = self.get_readonly_transport()
+        t.request("GET", t.abspath("foo")).read()
+        # Wait for the server to close the connection.
+        connection = t._get_connection()
+        select.select([connection.sock], [], [], 10)
+        response = t.request("POST", t.abspath("foo"), body=iter([b"pack", b"data"]))
+        self.assertEqual(200, response.status)
         self.assertEqual([b"packdata"], server.post_bodies)
 
 

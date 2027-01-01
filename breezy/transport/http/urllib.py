@@ -27,6 +27,7 @@ import errno
 import http.client
 import os
 import re
+import selectors
 import socket
 import ssl
 import sys
@@ -279,6 +280,20 @@ class AbstractHTTPConnection:
         self.close()
         # Restore our preciousss
         self.sock = sock
+        if self._is_dropped():
+            # http.client opens a new connection for the next request
+            self.close()
+
+    def _is_dropped(self):
+        """Check whether the server closed the connection.
+
+        There is nothing to read from an idle connection until then.
+        """
+        if self.sock is None:
+            return False
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.sock, selectors.EVENT_READ)
+            return bool(selector.select(0))
 
     def _wrap_socket_for_reporting(self, sock):
         """Wrap the socket before anybody use it."""
