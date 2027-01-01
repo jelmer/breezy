@@ -539,6 +539,14 @@ brz 3.3.27
  * git: ``brz export --recurse-nested`` now works on a branch with submodules
    that was created with ``brz branch``. (#2193496, Jelmer Vernooĳ)
 
+ * git: Submodules now have the same layout as with C git: the control
+   directory is in ``.git/modules`` and the submodule has a ``.git`` file that
+   points at it. Previously, C git didn't recognise them as checked out.
+   (Jelmer Vernooĳ)
+
+ * git: Ignore submodules with a name that would place their control directory
+   outside of ``.git/modules``. (Jelmer Vernooĳ)
+
  * ``brz send --help`` now describes what ``-r`` / ``--revision``
    actually means for ``send`` (which revisions to include in the
    merge directive), rather than just pointing to ``help revisionspec``.

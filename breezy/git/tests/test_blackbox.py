@@ -19,12 +19,13 @@
 
 import os
 import shutil
+import subprocess
 
 from dulwich.repo import Repo as GitRepo
 
 from ...controldir import ControlDir
 from ...tests.blackbox import ExternalBase
-from ...tests.features import PluginLoadedFeature
+from ...tests.features import ExecutableFeature, PluginLoadedFeature
 from ...tests.script import TestCaseWithTransportAndScript
 from ...workingtree import WorkingTree
 from .. import tests
@@ -729,6 +730,70 @@ class SwitchTests(ExternalBase):
         target_subtree = WorkingTree.open("target/subtree")
         self.assertTreesEqual(orig, target)
         self.assertTreesEqual(subtree, target_subtree)
+
+    def make_branch_with_submodule(self, name):
+        orig = self.make_branch_and_tree("source", format="git")
+        lib = self.make_branch_and_tree("lib", format="git")
+        self.build_tree(["lib/a"])
+        lib.add(["a"])
+        lib.commit("add submodule contents")
+        self.build_tree(["source/web/"])
+        nested = lib.controldir.sprout("source/web/lib").open_workingtree()
+        self.build_tree_contents(
+            [
+                (
+                    "source/.gitmodules",
+                    f"""\
+[submodule "{name}"]
+    path = web/lib
+    url = {lib.user_url}
+""",
+                )
+            ]
+        )
+        orig.add_reference(nested)
+        orig.add([".gitmodules"])
+        orig.commit("add submodule", recursive=None)
+        return lib
+
+    def test_branch_submodule_layout(self):
+        lib = self.make_branch_with_submodule("some name")
+        self.run_bzr("branch source target")
+        self.assertFileEqual(
+            "gitdir: ../../.git/modules/some name\n", "target/web/lib/.git"
+        )
+        with GitRepo("target/web/lib") as repo:
+            self.assertEqual(
+                os.path.realpath("target/.git/modules/some name"),
+                os.path.realpath(repo.controldir()),
+            )
+            config = repo.get_config()
+            self.assertEqual(False, config.get_boolean((b"core",), b"bare"))
+            self.assertEqual(b"../../../web/lib", config.get((b"core",), b"worktree"))
+        target_lib = WorkingTree.open("target/web/lib")
+        self.assertTreesEqual(lib, target_lib)
+        self.assertEqual(lib.last_revision(), target_lib.last_revision())
+
+    def test_branch_submodule_used_by_git(self):
+        self.requireFeature(ExecutableFeature("git"))
+        self.make_branch_with_submodule("some name")
+        self.run_bzr("branch source target")
+        self.assertEqual(
+            b"",
+            subprocess.check_output(
+                ["git", "status", "--porcelain"], cwd="target/web/lib"
+            ),
+        )
+        self.assertEqual(
+            b" ",
+            subprocess.check_output(["git", "submodule", "status"], cwd="target")[:1],
+        )
+
+    def test_branch_submodule_unsafe_name(self):
+        self.make_branch_with_submodule("../../web")
+        _out, err = self.run_bzr("branch source target")
+        self.assertContainsRe(err, "Ignoring submodule with unsafe name: ../../web")
+        self.assertPathDoesNotExist("target/web/HEAD")
 
     def test_export_nested_after_branch(self):
         orig = self.make_branch_and_tree("source", format="git")

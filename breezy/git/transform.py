@@ -49,6 +49,7 @@ from ..transform import (
     unique_add,
 )
 from ..tree import InterTree, TreeChange
+from .dir import is_safe_submodule_name
 from .mapping import (
     decode_git_path,
     encode_git_path,
@@ -1533,34 +1534,15 @@ class GitTreeTransform(DiskTreeTransform):
                     st = osutils.lstat(full_path)
                     self._observed_sha1s[trans_id] = (o_sha1, st)
                 if trans_id in self._new_reference_revision:
-                    submodule_names = {
-                        decode_git_path(submodule_path): submodule_name
-                        for (
-                            submodule_path,
-                            _submodule_url,
-                            submodule_name,
-                        ) in self._tree._submodule_config()
-                    }
-                    submodule_name = submodule_names.get(path)
-                    if submodule_name is None:
+                    info = self._tree._submodule_info().get(encode_git_path(path))
+                    if info is None:
                         trace.warning("unable to find submodule for path %s", path)
                         continue
-                    submodule_transport = self._tree.controldir.control_transport.clone(
-                        os.path.join("modules", submodule_name.decode("utf-8"))
-                    )
-                    submodule_transport.create_prefix()
-                    from .dir import BareLocalGitControlDirFormat
-
-                    BareLocalGitControlDirFormat().initialize_on_transport(
-                        submodule_transport
-                    )
-                    with open(os.path.join(full_path, ".git"), "w") as f:
-                        submodule_abspath = submodule_transport.local_abspath(".")
-                        f.write(
-                            "gitdir: {}\n".format(
-                                os.path.relpath(submodule_abspath, full_path)
-                            )
-                        )
+                    name = decode_git_path(info[1])
+                    if not is_safe_submodule_name(name):
+                        trace.warning("Ignoring submodule with unsafe name: %s", name)
+                        continue
+                    self._tree.controldir.create_submodule(name, path)
         for _path, trans_id in new_paths:
             # new_paths includes stuff like workingtree conflicts. Only the
             # stuff in new_contents actually comes from limbo.

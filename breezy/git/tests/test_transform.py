@@ -114,6 +114,14 @@ class MissingSubmoduleTests(TestCaseWithTransport):
         with open("other/lib/.git") as f:
             self.assertEqual("gitdir: ../.git/modules/the-lib\n", f.read())
 
+    def test_revert_unsafe_name(self):
+        other = self.make_branch_with_submodule(
+            b'[submodule "../../the-lib"]\n\tpath = lib\n\turl = ../lib\n'
+        )
+        tree = other.controldir.open_workingtree()
+        revert(tree, tree.basis_tree())
+        self.assertPathDoesNotExist("other/the-lib")
+
     def test_merge(self):
         other = self.make_branch_with_submodule()
         self.run_bzr(["branch", "-r1", "other", "this"])
