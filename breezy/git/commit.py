@@ -79,7 +79,7 @@ class GitCommitBuilder(CommitBuilder):
                     )
                 )
                 if change.kind[0] in ("file", "symlink"):
-                    self._blobs[encode_git_path(change.path[0])] = None
+                    self._deleted_paths.add(encode_git_path(change.path[0]))
                     self._any_changes = True
                 if change.path[1] == "":
                     seen_root = True

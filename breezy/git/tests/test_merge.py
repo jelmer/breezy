@@ -234,6 +234,56 @@ class GitRenameMergeTests(GitMergeTestBase):
         self.assertIsNotNone(merger)
 
 
+class GitKindChangeMergeTests(GitMergeTestBase):
+    """A path that changes between a file and a directory."""
+
+    def _file_to_directory(self, other_wt):
+        os.unlink(other_wt.abspath("tool"))
+        self.build_tree_contents([("other/tool/",), ("other/tool/helper", b"helper\n")])
+        other_wt.add(["tool", "tool/helper"])
+
+    def test_file_to_directory(self):
+        wt = self._make_local([("tool", b"tool\n")])
+        base_rev = wt.last_revision()
+        other_tree, _ = self._fork_other(wt, base_rev, self._file_to_directory)
+
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFileEqual(b"helper\n", "local/tool/helper")
+        with wt.lock_read():
+            self.assertEqual({"", "tool", "tool/helper"}, set(wt.all_versioned_paths()))
+
+    def test_file_to_directory_modified_in_this(self):
+        wt = self._make_local([("tool", b"tool\n")])
+        base_rev = wt.last_revision()
+        self.build_tree_contents([("local/tool", b"changed\n")])
+        wt.commit("modify")
+        other_tree, _ = self._fork_other(wt, base_rev, self._file_to_directory)
+
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertIn(
+            "Contents conflict in tool", [c.describe() for c in merger.cooked_conflicts]
+        )
+        self.assertFileEqual(b"changed\n", "local/tool.THIS")
+
+    def test_directory_to_file(self):
+        wt = self._make_local([("tool/helper", b"helper\n")])
+        base_rev = wt.last_revision()
+
+        def mutate(other_wt):
+            other_wt.remove(["tool/helper", "tool"], keep_files=False)
+            self.build_tree_contents([("other/tool", b"tool\n")])
+            other_wt.add(["tool"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFileEqual(b"tool\n", "local/tool")
+
+
 class GitContentMergeTests(GitMergeTestBase):
     """Plain content merges that don't touch path/identity."""
 

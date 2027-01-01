@@ -1112,6 +1112,48 @@ def changes_from_git_changes(
         )
 
 
+def _combine_kind_changes(changes):
+    """Merge a versioned add and delete at the same path into a kind change.
+
+    Dulwich's rename detector emits a file that was replaced by a directory
+    of the same name (or vice versa) as separate add/delete entries, even
+    when the caller has asked for ``change_type_same``. Fold them back into
+    one change so callers like the merger see a single kind change. Only
+    combine when both sides are versioned so that an unversioned replacement
+    (for example an uncommitted file on top of a deleted directory) stays
+    as two separate events.
+    """
+    changes = list(changes)
+    removed = {c.path[0]: c for c in changes if c.path[1] is None and c.versioned[0]}
+    added = {c.path[1]: c for c in changes if c.path[0] is None and c.versioned[1]}
+    overlap = set(removed) & set(added)
+    if not overlap:
+        return changes
+    ret = []
+    for change in changes:
+        base_path, other_path = change.path
+        if base_path is None and other_path in overlap and change.versioned[1]:
+            old = removed[other_path]
+            ret.append(
+                InventoryTreeChange(
+                    change.file_id,
+                    (other_path, other_path),
+                    True,
+                    (old.versioned[0], change.versioned[1]),
+                    (old.parent_id[0], change.parent_id[1]),
+                    (old.name[0], change.name[1]),
+                    (old.kind[0], change.kind[1]),
+                    (old.executable[0], change.executable[1]),
+                    copied=change.copied,
+                )
+            )
+        elif other_path is None and base_path in overlap and change.versioned[0]:
+            continue
+        else:
+            ret.append(change)
+    return ret
+
+
 class InterGitTrees(_mod_tree.InterTree):
     """InterTree that works between two git trees."""
 
@@ -1176,13 +1218,17 @@ class InterGitTrees(_mod_tree.InterTree):
                 want_unversioned=want_unversioned,
                 include_ignored=include_ignored,
             )
-            return changes_from_git_changes(
-                changes,
-                self.target.mapping,
-                specific_files=specific_files,
-                include_unchanged=include_unchanged,
-                source_extras=source_extras,
-                target_extras=target_extras,
+            return iter(
+                _combine_kind_changes(
+                    changes_from_git_changes(
+                        changes,
+                        self.target.mapping,
+                        specific_files=specific_files,
+                        include_unchanged=include_unchanged,
+                        source_extras=source_extras,
+                        target_extras=target_extras,
+                    )
+                )
             )
 
     def _iter_git_changes(
