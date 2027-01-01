@@ -257,22 +257,6 @@ entry_factory = {
 }
 
 
-def ensure_normalized_path(path):
-    """Check whether path is normalized.
-
-    :raises InvalidNormalization: When path is not normalized, and cannot be
-        accessed on this platform by the normalized path.
-    :return: The NFC normalised version of path.
-    """
-    norm_path, can_access = osutils.normalized_filename(path)
-    if norm_path != path:
-        if can_access:
-            return norm_path
-        else:
-            raise errors.InvalidNormalization(path)
-    return path
-
-
 class GitTree(_mod_tree.Tree):
     supports_file_ids = False
 
@@ -1502,7 +1486,6 @@ class MutableGitIndexTree(mutabletree.MutableTree, GitTree):
         else:
             raise AssertionError("unknown kind '{}'".format(kind))
         # Add an entry to the index or update the existing entry
-        ensure_normalized_path(path)
         encoded_path = encode_git_path(path)
         if b"\r" in encoded_path or b"\n" in encoded_path:
             # TODO(jelmer): Why do we need to do this?
