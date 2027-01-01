@@ -16,10 +16,14 @@
 
 """Tests for merging git branches."""
 
+import functools
 import os
+
+from dulwich.diff_tree import RenameDetector
 
 from ...merge import Merge3Merger
 from ...tests import TestCaseWithTransport
+from .. import tree as git_tree
 
 LONG_CONTENT = b"\n".join(f"line{i}".encode() for i in range(50)) + b"\n"
 
@@ -108,6 +112,97 @@ class GitRenameMergeTests(GitMergeTestBase):
         self.assertFalse(os.path.exists(wt.abspath("a.txt")))
         with open(wt.abspath("b.txt"), "rb") as f:
             self.assertEqual(LONG_CONTENT + b"appended\n", f.read())
+
+    def test_rename_in_other_detected_inconsistently(self):
+        """The rename in OTHER is too large to detect when comparing with BASE."""
+        self.overrideAttr(
+            git_tree,
+            "RenameDetector",
+            functools.partial(RenameDetector, max_files=1),
+        )
+        wt = self._make_local([("a.txt", LONG_CONTENT), ("extra.txt", b"extra\n")])
+        base_rev = wt.last_revision()
+
+        # THIS and OTHER share the extra.txt -> shared.txt change so
+        # BASE -> OTHER exceeds max_files=1 while THIS -> OTHER does not.
+        wt.remove(["extra.txt"], keep_files=False)
+        self.build_tree_contents([("local/shared.txt", b"shared\n")])
+        wt.add(["shared.txt"])
+        wt.commit("shared change")
+
+        def mutate(other_wt):
+            other_wt.remove(["extra.txt"], keep_files=False)
+            self.build_tree_contents([("other/shared.txt", b"shared\n")])
+            os.rename(other_wt.abspath("a.txt"), other_wt.abspath("b.txt"))
+            self.build_tree_contents([("other/b.txt", LONG_CONTENT + b"appended\n")])
+            other_wt.remove(["a.txt"])
+            other_wt.add(["shared.txt", "b.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual([], list(merger.cooked_conflicts))
+        self.assertFalse(os.path.exists(wt.abspath("a.txt")))
+        with open(wt.abspath("b.txt"), "rb") as f:
+            self.assertEqual(LONG_CONTENT + b"appended\n", f.read())
+
+    def test_rename_and_modify_in_this_delete_and_add_same_path_in_other(self):
+        """THIS renames and edits a file; OTHER deletes old and adds new path."""
+        wt = self._make_local([("old/a.txt", LONG_CONTENT)])
+        base_rev = wt.last_revision()
+
+        os.mkdir(wt.abspath("new"))
+        os.rename(wt.abspath("old/a.txt"), wt.abspath("new/b.txt"))
+        os.rmdir(wt.abspath("old"))
+        self.build_tree_contents([("local/new/b.txt", LONG_CONTENT + b"this\n")])
+        wt.remove(["old/a.txt"])
+        wt.add(["new", "new/b.txt"])
+        wt.commit("rename and modify")
+
+        def mutate(other_wt):
+            other_wt.remove(["old/a.txt"], keep_files=False)
+            os.rmdir(other_wt.abspath("old"))
+            os.mkdir(other_wt.abspath("new"))
+            self.build_tree_contents([("other/new/b.txt", b"other content\n")])
+            other_wt.add(["new", "new/b.txt"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual(
+            ["Text conflict in new/b.txt.moved", "Text conflict in new/b.txt"],
+            [str(c) for c in merger.cooked_conflicts],
+        )
+        with open(wt.abspath("new/b.txt"), "rb") as f:
+            self.assertEqual(b"other content\n", f.read())
+        with open(wt.abspath("new/b.txt.moved"), "rb") as f:
+            self.assertEqual(LONG_CONTENT + b"this\n", f.read())
+
+    def test_modify_file_in_this_replace_with_dir_in_other(self):
+        """THIS modifies a file; OTHER replaces it with a directory."""
+        wt = self._make_local([("d", b"base\n")])
+        base_rev = wt.last_revision()
+
+        self.build_tree_contents([("local/d", b"this\n")])
+        wt.commit("modify d")
+
+        def mutate(other_wt):
+            other_wt.remove(["d"], keep_files=False)
+            os.mkdir(other_wt.abspath("d"))
+            self.build_tree_contents([("other/d/f", b"other\n")])
+            other_wt.add(["d", "d/f"])
+
+        other_tree, _ = self._fork_other(wt, base_rev, mutate)
+        merger = self._merge(wt, base_rev, other_tree)
+
+        self.assertEqual(
+            ["Text conflict in d.moved"],
+            [str(c) for c in merger.cooked_conflicts],
+        )
+        with open(wt.abspath("d.moved"), "rb") as f:
+            self.assertEqual(b"this\n", f.read())
+        with open(wt.abspath("d/f"), "rb") as f:
+            self.assertEqual(b"other\n", f.read())
 
     def test_rename_in_other_modify_in_this(self):
         """Symmetric case: OTHER renames; THIS modifies in place.
