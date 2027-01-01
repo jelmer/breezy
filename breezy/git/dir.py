@@ -52,6 +52,14 @@ class GitDirConfig:
         raise brz_errors.BzrError("Cannot set configuration")
 
 
+def is_safe_submodule_name(name):
+    """Check that a submodule name can be used as a path below .git/modules.
+
+    The name comes from .gitmodules, so it can't be trusted.
+    """
+    return bool(name) and ".." not in name.replace("\\", "/").split("/")
+
+
 class GitControlDirFormat(ControlDirFormat):
     colocated_branches = True
     fixed_components = True
@@ -240,6 +248,15 @@ class GitDir(ControlDir):
                             e,
                         )
                         continue
+                    if isinstance(result, LocalGitDir):
+                        _url, section = wt._submodule_info()[encode_git_path(path)]
+                        name = decode_git_path(section)
+                        if not is_safe_submodule_name(name):
+                            trace.warning(
+                                "Ignoring submodule with unsafe name: %s", name
+                            )
+                            continue
+                        result.create_submodule(name, path)
                     subbranch.controldir.sprout(
                         target,
                         basis.get_reference_revision(path),
@@ -588,6 +605,47 @@ class LocalGitDir(GitDir):
         return "<{} at {!r}>".format(self.__class__.__name__, self.root_transport.base)
 
     _gitrepository_class = property(_get_gitrepository_class)
+
+    def create_submodule(self, name, path):
+        """Create an empty submodule with the same layout as git.
+
+        The control directory is in .git/modules, and the submodule has a .git file
+        that points at it.
+
+        Args:
+          name: Name of the submodule, which should be safe
+          path: Path of the submodule in the working tree
+        """
+        control_transport = self.control_transport.clone(
+            urlutils.escape(f"modules/{name}")
+        )
+        control_transport.create_prefix()
+        submodule = BareLocalGitControlDirFormat().initialize_on_transport(
+            control_transport
+        )
+        control_path = control_transport.local_abspath(".")
+        worktree_path = self.user_transport.local_abspath(urlutils.escape(path))
+        config = submodule._git.get_config()
+        config.set((b"core",), b"bare", False)
+        config.set(
+            (b"core",),
+            b"worktree",
+            encode_git_path(os.path.relpath(worktree_path, control_path)),
+        )
+        with control_transport.open_write_stream("config") as f:
+            config.write_to_file(f)
+
+        config = self._git.get_config()
+        config.set((b"submodule", encode_git_path(name)), b"active", True)
+        with self.control_transport.open_write_stream("config") as f:
+            config.write_to_file(f)
+
+        os.makedirs(worktree_path, exist_ok=True)
+        with open(os.path.join(worktree_path, ".git"), "wb") as f:
+            f.write(
+                b"gitdir: %s\n"
+                % encode_git_path(os.path.relpath(control_path, worktree_path))
+            )
 
     @property
     def user_transport(self):
