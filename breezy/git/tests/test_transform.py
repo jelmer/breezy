@@ -20,8 +20,9 @@ import os
 
 from dulwich.repo import Repo as GitRepo
 
+from ... import osutils
 from ...branch import Branch
-from ...tests.features import SymlinkFeature
+from ...tests.features import SymlinkFeature, UnicodeFilenameFeature
 from ...transform import ROOT_PARENT, conflict_pass, resolve_conflicts, revert
 from . import GitBranchBuilder, TestCaseWithTransport
 
@@ -138,3 +139,19 @@ class MissingSubmoduleTests(TestCaseWithTransport):
                 tree.branch.lookup_foreign_revision_id(self.submodule_sha),
                 basis.get_reference_revision("lib"),
             )
+
+
+class UnnormalizedPathTests(TestCaseWithTransport):
+    """Git trees can have paths that are not unicode normalized."""
+
+    _test_needs_features = [UnicodeFilenameFeature]
+
+    def test_new_file(self):
+        self.overrideAttr(
+            osutils, "normalized_filename", osutils._inaccessible_normalized_filename
+        )
+        tree = self.make_branch_and_tree(".", format="git")
+        with tree.transform() as tt:
+            tt.new_file("a\u030a", tt.root, [b"contents"], b"")
+            tt.apply()
+        self.assertEqual(["", "a\u030a"], sorted(tree.all_versioned_paths()))

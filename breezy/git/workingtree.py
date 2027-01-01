@@ -712,6 +712,8 @@ class GitWorkingTree(MutableGitIndexTree, workingtree.WorkingTree):
                             continue
                         if subp in conflicts_related:
                             continue
+                        if not osutils.normalized_filename(subp)[1]:
+                            raise errors.InvalidNormalization(subp)
                         call_action(subp, kind)
                         if save:
                             self._index_add_entry(subp, kind)
