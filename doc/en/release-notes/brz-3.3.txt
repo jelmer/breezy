@@ -36,6 +36,9 @@ brz 3.3.27
    An annotated tag resolved to the tag object rather than the commit it
    points at. (Jelmer Vernooĳ)
 
+ * git: Speed up reverting many files, by no longer reading the whole
+   tree again for each of them. (Jelmer Vernooĳ)
+
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
    ``{this}``, ``{other}``, ``{result}``, and ``{this_temp}``

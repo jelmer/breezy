@@ -16,6 +16,7 @@
 
 import contextlib
 import errno
+import functools
 import os
 import shutil
 from collections.abc import Callable
@@ -784,11 +785,9 @@ def revert(
     return conflicts
 
 
-def _is_from_commit(working_tree, path, merge_modified):
-    """Check whether a path came from a commit, rather than from the user."""
-    # Merges that are not recorded as a parent only leave their files behind.
-    if any(osutils.is_inside(path, modified) for modified in merge_modified):
-        return True
+def _paths_in_parents(working_tree, paths):
+    """Return those of the paths that are in one of the parents."""
+    found = set()
     for revision_id in working_tree.get_parent_ids():
         try:
             parent_tree = working_tree.branch.repository.revision_tree(revision_id)
@@ -796,10 +795,11 @@ def _is_from_commit(working_tree, path, merge_modified):
             # A ghost; there is nothing to compare with.
             continue
         with parent_tree.lock_read():
-            inter = InterTree.get(parent_tree, working_tree)
-            if inter.find_source_path(path) is not None:
-                return True
-    return False
+            source_paths = InterTree.get(parent_tree, working_tree).find_source_paths(
+                paths
+            )
+        found.update(p for p, source in source_paths.items() if source is not None)
+    return found
 
 
 def _alter_files(
@@ -819,9 +819,28 @@ def _alter_files(
     # than the target changes relative to the working tree. Because WT4 has an
     # optimizer to compare itself to a target, but no optimizer for the
     # reverse.
-    change_list = working_tree.iter_changes(
-        target_tree, specific_files=specific_files, pb=pb
+    change_list = list(
+        working_tree.iter_changes(target_tree, specific_files=specific_files, pb=pb)
     )
+
+    # Comparing trees can be slow, so look up all paths at once when needed.
+    @functools.cache
+    def wt_basis_paths():
+        paths = [c.path[1] for c in change_list if c.kind[1] == "file"]
+        return InterTree.get(basis_tree, working_tree).find_source_paths(paths)
+
+    @functools.cache
+    def target_basis_paths():
+        paths = [c.path[0] for c in change_list if c.kind[0] == "file"]
+        return InterTree.get(basis_tree, target_tree).find_source_paths(paths)
+
+    @functools.cache
+    def wt_paths_in_parents():
+        paths = [
+            c.path[1] for c in change_list if c.kind[1] in ("directory", "symlink")
+        ]
+        return _paths_in_parents(working_tree, paths)
+
     if not target_tree.is_versioned(""):
         skip_root = True
     else:
@@ -851,8 +870,7 @@ def _alter_files(
                     if basis_tree is None:
                         basis_tree = working_tree.basis_tree()
                         es.enter_context(basis_tree.lock_read())
-                    basis_inter = InterTree.get(basis_tree, working_tree)
-                    basis_path = basis_inter.find_source_path(wt_path)
+                    basis_path = wt_basis_paths()[wt_path]
                     if basis_path is None:
                         if target_kind is None and not target_versioned:
                             keep_content = True
@@ -865,8 +883,11 @@ def _alter_files(
                 and not target_versioned
                 and wt_path != ""
             ):
-                keep_content = not _is_from_commit(
-                    working_tree, wt_path, merge_modified
+                # Merges that are not recorded as a parent only leave their files
+                # behind.
+                keep_content = (
+                    not any(osutils.is_inside(wt_path, p) for p in merge_modified)
+                    and wt_path not in wt_paths_in_parents()
                 )
             if wt_kind is not None:
                 if not keep_content:
@@ -898,8 +919,7 @@ def _alter_files(
                     basis_tree = working_tree.basis_tree()
                     es.enter_context(basis_tree.lock_read())
                 new_sha1 = target_tree.get_file_sha1(target_path)
-                basis_inter = InterTree.get(basis_tree, target_tree)
-                basis_path = basis_inter.find_source_path(target_path)
+                basis_path = target_basis_paths()[target_path]
                 if basis_path is not None and new_sha1 == basis_tree.get_file_sha1(
                     basis_path
                 ):
