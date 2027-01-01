@@ -483,3 +483,28 @@ class GitSubdirMergeTests(GitMergeTestBase):
             self.assertEqual(b"x base\nthis\n", f.read())
         with open(wt.abspath("sub/y.txt"), "rb") as f:
             self.assertEqual(b"y base\nother\n", f.read())
+
+
+class GitCrissCrossMergeTests(TestCaseWithTransport):
+    def test_criss_cross(self):
+        this = self.make_branch_and_tree("this", format="git")
+        self.build_tree_contents([("this/a", b"a\n")])
+        this.add(["a"])
+        this.commit("base")
+        other = this.controldir.sprout("other").open_workingtree()
+        self.build_tree_contents([("this/x", b"x\n"), ("other/y", b"y\n")])
+        this.add(["x"])
+        this_rev = this.commit("add x")
+        other.add(["y"])
+        other.commit("add y")
+        this.merge_from_branch(other.branch)
+        this.commit("merge other")
+        other.merge_from_branch(this.branch, to_revision=this_rev)
+        other.commit("merge this")
+        self.build_tree_contents([("other/a", b"changed\n")])
+        other.commit("change a")
+
+        self.assertEqual([], this.merge_from_branch(other.branch))
+        self.assertFileEqual(b"changed\n", "this/a")
+        self.assertFileEqual(b"x\n", "this/x")
+        self.assertFileEqual(b"y\n", "this/y")
