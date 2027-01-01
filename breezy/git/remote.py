@@ -454,7 +454,12 @@ class RemoteGitDir(GitDir):
             )
             if result.refs is None:
                 result.refs = {}
-            self._refs = remote_refs_dict_to_container(result.refs, result.symrefs)
+            if self._refs is not None:
+                # A fetch does not report peeled tags on every transport, so it
+                # can refresh a listing but not stand in for one.
+                refs = remote_refs_dict_to_container(result.refs, result.symrefs)
+                _keep_known_peeled(self._refs, refs)
+                self._refs = refs
             return result
         except HangupException as e:
             raise parse_git_hangup(self.transport.external_url(), e)
@@ -608,12 +613,14 @@ class RemoteGitDir(GitDir):
     def get_refs_container(self):
         if self._refs is not None:
             return self._refs
-        result = self.fetch_pack(
-            lambda x: None,
-            None,
-            lambda x: None,
-            lambda x: trace.mutter("git: {}".format(x)),
-        )
+        # Listing the refs includes the peeled tags, which a fetch that wants
+        # nothing does not return on every transport.
+        try:
+            result = self._client.get_refs(self._client_path)
+        except HangupException as e:
+            raise parse_git_hangup(self.transport.external_url(), e) from e
+        except GitProtocolError as e:
+            raise parse_git_error(self.transport.external_url(), e) from e
         self._refs = remote_refs_dict_to_container(result.refs, result.symrefs)
         return self._refs
 
@@ -1211,6 +1218,13 @@ def remote_refs_dict_to_container(refs_dict, symrefs_dict=None):
     return ret
 
 
+def _keep_known_peeled(old, new):
+    """Copy what old knows about peeled tags to new, for tags that did not change."""
+    for name, peeled in old._peeled.items():
+        if name not in new._peeled and old._refs.get(name) == new._refs.get(name):
+            new._peeled[name] = peeled
+
+
 def update_refs_container(container, refs_dict):
     peeled = {}
     base = {}
@@ -1219,5 +1233,11 @@ def update_refs_container(container, refs_dict):
             peeled[k[:-3]] = v
         else:
             base[k] = v
+    # Not every listing peels tags, and what is known holds until a tag changes.
+    for name, sha in container._peeled.items():
+        if name not in peeled and base.get(name, container._refs.get(name)) == (
+            container._refs.get(name)
+        ):
+            peeled[name] = sha
     container._peeled = peeled
     container._refs.update(base)

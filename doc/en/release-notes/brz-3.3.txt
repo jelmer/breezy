@@ -29,6 +29,9 @@ brz 3.3.27
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.
    (Jelmer Vernooĳ)
+ * git: tags on a remote repository reached over HTTP are peeled again.
+   An annotated tag resolved to the tag object rather than the commit it
+   points at. (Jelmer Vernooĳ)
 
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
