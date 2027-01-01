@@ -28,6 +28,9 @@ brz 3.3.27
  * http: Open a new connection if the server closed the previous one while
    it was idle, rather than failing when the body of the request can't be
    sent again. (Jelmer Vernooĳ)
+ * git: Notice when another process packs the refs of a local repository that
+   is already open, e.g. with ``git gc``, rather than using an old revision or
+   none at all. (Jelmer Vernooĳ)
 
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.

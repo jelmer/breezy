@@ -190,6 +190,31 @@ class TransportRefContainerTests(TestCaseWithTransport):
         self.assertEqual("refs/heads/master", e.lock)
         self.assertEqual(": refs/heads/master.lock already exists", e.msg)
 
+    def test_packed_refs_replaced(self):
+        self.get_transport().put_bytes(
+            "packed-refs", b"%s refs/heads/foo\n" % (b"a" * 40)
+        )
+        self.assertEqual({b"refs/heads/foo": b"a" * 40}, self._refs.get_packed_refs())
+        # Like git, this renames a new file into place.
+        self.get_transport().put_bytes(
+            "packed-refs", b"%s refs/heads/bar\n" % (b"b" * 40)
+        )
+        self.assertEqual({b"refs/heads/bar": b"b" * 40}, self._refs.get_packed_refs())
+        self.assertEqual(b"b" * 40, self._refs[b"refs/heads/bar"])
+
+    def test_packed_refs_created(self):
+        self.assertEqual({}, self._refs.get_packed_refs())
+        self.get_transport().put_bytes(
+            "packed-refs", b"%s refs/heads/foo\n" % (b"a" * 40)
+        )
+        self.assertEqual({b"refs/heads/foo": b"a" * 40}, self._refs.get_packed_refs())
+
+    def test_packed_refs_unchanged(self):
+        self.get_transport().put_bytes(
+            "packed-refs", b"%s refs/heads/foo\n" % (b"a" * 40)
+        )
+        self.assertIs(self._refs.get_packed_refs(), self._refs.get_packed_refs())
+
     def test_packed_refs_missing(self):
         self.assertEqual({}, self._refs.get_packed_refs())
 
