@@ -1425,6 +1425,9 @@ class MutableGitIndexTree(mutabletree.MutableTree, GitTree):
         self._index_dirty = True
 
     def _apply_index_changes(self, changes):
+        # Start with removals, so that no paths are looked up in submodules that are
+        # gone.
+        changes = sorted(changes, key=lambda c: (c[1] not in (None, "directory"), c[0]))
         for path, kind, executability, reference_revision, symlink_target in changes:
             if kind is None or kind == "directory":
                 (index, subpath) = self._lookup_index(encode_git_path(path))
