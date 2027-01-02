@@ -312,9 +312,8 @@ class BzrGitMapping(foreign.VcsMapping):
                     raise AssertionError("unexpected length for {!r}".format(git_p))
                 parents.append(git_p)
         commit.parents = parents
-        try:
-            encoding = rev.properties["git-explicit-encoding"]
-        except KeyError:
+        encoding = rev.properties.get("git-explicit-encoding")
+        if encoding in (None, "false"):
             encoding = rev.properties.get("git-implicit-encoding", "utf-8")
         try:
             commit.encoding = rev.properties["git-explicit-encoding"].encode("ascii")
@@ -398,7 +397,7 @@ class BzrGitMapping(foreign.VcsMapping):
         return commit
 
     def get_revision_id(self, commit):
-        if commit.encoding:
+        if commit.encoding and commit.encoding != b"false":
             encoding = commit.encoding.decode("ascii")
         else:
             encoding = "utf-8"

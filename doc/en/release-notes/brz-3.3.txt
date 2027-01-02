@@ -41,6 +41,9 @@ brz 3.3.27
  * git: Cope with another process repacking the repository while it is
    being opened. (Jelmer Vernooĳ)
 
+ * git: Fix a crash on commits with "false" as encoding.
+   (Jelmer Vernooĳ)
+
  * git: Fix merging and committing when there are submodules that are
    not checked out, and reverting to a tree with submodules.
    (Jelmer Vernooĳ)
