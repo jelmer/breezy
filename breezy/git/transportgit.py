@@ -737,34 +737,47 @@ class TransportObjectStore(PackBasedObjectStore):
                 ret.append(l)
             return ret
 
+    def _open_pack(self, basename):
+        pack_name = basename + ".pack"
+        try:
+            size = self.pack_transport.stat(pack_name).st_size
+        except TransportNotPossible:
+            size = None
+        idxname = basename + ".idx"
+        idx = load_pack_index_file(
+            idxname, self.pack_transport.get(idxname), self.object_format
+        )
+        try:
+            pd = PackData(
+                pack_name,
+                self.object_format,
+                file=self.pack_transport.get(pack_name),
+                size=size,
+            )
+        except BaseException:
+            idx.close()
+            raise
+        pack = Pack.from_objects(pd, idx)
+        pack._basename = basename
+        return pack
+
     def _update_pack_cache(self):
+        known = set(self._pack_cache)
         pack_files = set(self._pack_names())
-        new_packs = []
-        for basename in pack_files:
-            pack_name = basename + ".pack"
-            if basename not in self._pack_cache:
-                try:
-                    size = self.pack_transport.stat(pack_name).st_size
-                except TransportNotPossible:
-                    size = None
-                pd = PackData(
-                    pack_name,
-                    self.object_format,
-                    file=self.pack_transport.get(pack_name),
-                    size=size,
-                )
-                idxname = basename + ".idx"
-                idx = load_pack_index_file(
-                    idxname, self.pack_transport.get(idxname), self.object_format
-                )
-                pack = Pack.from_objects(pd, idx)
-                pack._basename = basename
-                self._pack_cache[basename] = pack
-                new_packs.append(pack)
-        # Remove disappeared pack files
-        for n in set(self._pack_cache) - pack_files:
-            self._pack_cache.pop(n).close()
-        return new_packs
+        for basename in pack_files - known:
+            try:
+                self._pack_cache[basename] = self._open_pack(basename)
+            except NoSuchFile:
+                if basename in self._pack_names():
+                    raise
+                # Another process has repacked since the packs were listed
+                self._update_pack_cache()
+                break
+        else:
+            # Remove disappeared pack files
+            for n in known - pack_files:
+                self._pack_cache.pop(n).close()
+        return [pack for n, pack in self._pack_cache.items() if n not in known]
 
     def _pack_names(self):
         pack_files = []
