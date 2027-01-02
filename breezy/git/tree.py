@@ -1429,6 +1429,7 @@ class MutableGitIndexTree(mutabletree.MutableTree, GitTree):
         # TODO(jelmer): Perhaps have a cache with paths under which some
         # submodules exist?
         index = self.index
+        submodule_path = b""
         remaining_path = encoded_path
         while True:
             parts = remaining_path.split(b"/")
@@ -1440,7 +1441,8 @@ class MutableGitIndexTree(mutabletree.MutableTree, GitTree):
                     continue
                 else:
                     if S_ISGITLINK(value.mode):
-                        index = self._get_submodule_index(basepath)
+                        submodule_path = posixpath.join(submodule_path, basepath)
+                        index = self._get_submodule_index(submodule_path)
                         remaining_path = b"/".join(parts[i:])
                         break
                     else:
@@ -1577,13 +1579,14 @@ class MutableGitIndexTree(mutabletree.MutableTree, GitTree):
                     mode = value.this.mode
                 else:
                     mode = value.mode
+                path = posixpath.join(basepath, path)
                 if S_ISGITLINK(mode) and recurse_nested:
                     subindex = self._get_submodule_index(path)
                     yield from self._recurse_index_entries(
                         index=subindex, basepath=path, recurse_nested=recurse_nested
                     )
                 else:
-                    yield (posixpath.join(basepath, path), value)
+                    yield (path, value)
 
     def iter_entries_by_dir(self, specific_files=None, recurse_nested=False):
         with self.lock_read():

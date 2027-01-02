@@ -99,6 +99,26 @@ class GitWorkingTreeTests(TestCaseWithTransport):
         self.tree._ignoremanager = None
         self.assertTrue(self.tree.is_ignored("a"))
 
+    def test_submodule_in_submodule(self):
+        outer = self.make_branch_and_tree("outer", format="git")
+        inner = self.make_branch_and_tree("outer/inner", format="git")
+        self.build_tree(["outer/inner/a"])
+        inner.add(["a"])
+        inner.commit("Add file")
+        outer.add_reference(inner)
+        outer.commit("Add submodule")
+        self.tree.add_reference(outer)
+
+        with self.tree.lock_read():
+            self.assertEqual(
+                ["", "outer", "outer/inner", "outer/inner/a"],
+                [
+                    path
+                    for path, _ in self.tree.iter_entries_by_dir(recurse_nested=True)
+                ],
+            )
+            self.assertTrue(self.tree.is_versioned("outer/inner/a"))
+
     def test_add_submodule_dir(self):
         subtree = self.make_branch_and_tree("asub", format="git")
         subtree.commit("Empty commit")
