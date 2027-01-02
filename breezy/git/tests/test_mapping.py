@@ -189,6 +189,9 @@ class TestImportCommit(tests.TestCase):
         self.assertEqual("Authér", rev.properties["author"])
         self.assertEqual("false", rev.properties["git-explicit-encoding"])
         self.assertTrue("git-implicit-encoding" not in rev.properties)
+        self.assertEqual(
+            mapping.revision_id_foreign_to_bzr(c.id), mapping.get_revision_id(c)
+        )
 
     def test_implicit_encoding_fallback(self):
         c = Commit()
@@ -492,6 +495,20 @@ class RoundtripRevisionsFromGit(tests.TestCase):
         c.author_timezone = 60 * 2
         c.author = b"Author <author>"
         self.assertRoundtripCommit(c)
+
+    def test_commit_encoding_false(self):
+        for author in ("Authér <author>".encode(), "Authér <author>".encode("latin1")):
+            c = Commit()
+            c.tree = b"cc9462f7f8263ef5adfbeff2fb936bb36b504cba"
+            c.message = b"Some message"
+            c.committer = b"Committer <Committer>"
+            c.encoding = b"false"
+            c.commit_time = 4
+            c.commit_timezone = -60 * 3
+            c.author_time = 5
+            c.author_timezone = 60 * 2
+            c.author = author
+            self.assertRoundtripCommit(c)
 
     def test_commit_extra(self):
         c = Commit()
