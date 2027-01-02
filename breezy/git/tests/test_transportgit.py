@@ -26,6 +26,7 @@ from dulwich.tests.utils import make_object
 
 from ...errors import LockContention
 from ...tests import TestCaseWithTransport
+from ...transport import NoSuchFile
 from ...transport.memory import MemoryTransport
 from .. import transportgit
 from ..transportgit import (
@@ -107,6 +108,43 @@ class TransportObjectStoreTests(PackBasedObjectStoreTests, TestCaseWithTransport
         # If we reopen the store, it reloads both packs.
         restore = TransportObjectStore(self.get_transport())
         self.assertEqual(2, len(restore.packs))
+
+    def _add_in_other_process(self, *objects):
+        other = TransportObjectStore(self.store.transport)
+        self.addCleanup(other.close)
+        other.add_objects([(o, None) for o in objects])
+
+    def _repack_after_listing(self, *repacked):
+        """Move objects to another pack, once the next listing has been done."""
+        names = self.store._pack_names()
+        real = self.store._pack_names
+
+        def pack_names():
+            self.store._pack_names = real
+            transport = self.store.pack_transport
+            self._add_in_other_process(*repacked)
+            for name in names:
+                for suffix in (".idx", ".pack"):
+                    transport.delete(name + suffix)
+            return names
+
+        self.store._pack_names = pack_names
+
+    def test_repacked_after_listing(self):
+        blob = make_object(Blob, data=b"blob")
+        extra = make_object(Blob, data=b"extra")
+        self._add_in_other_process(blob)
+        self._repack_after_listing(blob, extra)
+        self.assertEqual((Blob.type_num, b"blob"), self.store.get_raw(blob.id))
+        self.assertEqual(1, len(self.store._pack_cache))
+
+    def test_pack_that_can_not_be_opened(self):
+        blob = make_object(Blob, data=b"blob")
+        self._add_in_other_process(blob)
+        names = self.store._pack_names()
+        self.store.pack_transport.delete(names[0] + ".pack")
+        self.overrideAttr(self.store, "_pack_names", lambda: names)
+        self.assertRaises(NoSuchFile, self.store.get_raw, blob.id)
 
     def test_add_pack_over_partial_pack(self):
         blob = make_object(Blob, data=b"data")
