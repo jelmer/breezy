@@ -545,6 +545,37 @@ class FetchFromRemoteToBzrTests(FetchFromRemoteTestBase, TestCaseWithTransport):
 class FetchFromRemoteToGitTests(FetchFromRemoteTestBase, TestCaseWithTransport):
     _to_format = "git"
 
+    def test_pull_annotated_tag_for_existing_revision(self):
+        c1 = self.remote_real.get_worktree().commit(
+            message=b"message",
+            committer=b"committer <committer@example.com>",
+            author=b"author <author@example.com>",
+        )
+        remote = ControlDir.open(self.remote_url)
+        self.make_controldir("local", format="git")
+        local_branch = remote.sprout("local").open_branch()
+        porcelain.tag_create(
+            self.remote_real,
+            tag=b"blah",
+            author=b"author <author@example.com>",
+            objectish=c1,
+            tag_time=int(time.time()),
+            tag_timezone=0,
+            annotated=True,
+            message=b"Annotated tag",
+        )
+
+        local_branch.pull(ControlDir.open(self.remote_url).open_branch())
+
+        self.assertEqual(
+            {"blah": default_mapping.revision_id_foreign_to_bzr(c1)},
+            local_branch.tags.get_tag_dict(),
+        )
+        tag_sha = self.remote_real.refs[b"refs/tags/blah"]
+        self.assertEqual(
+            self.remote_real[tag_sha], local_branch.repository._git[tag_sha]
+        )
+
 
 class PushToRemoteBase:
     _test_needs_features = [ExecutableFeature("git")]

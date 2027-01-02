@@ -48,6 +48,10 @@ brz 3.3.27
  * git: Speed up reverting many files, by no longer reading the whole
    tree again for each of them. (Jelmer Vernooĳ)
 
+ * git: Fetch annotated tags for revisions that are already present when
+   merging tags, rather than creating refs to missing objects.
+   (Jelmer Vernooĳ)
+
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
    ``{this}``, ``{other}``, ``{result}``, and ``{this_temp}``

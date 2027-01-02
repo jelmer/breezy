@@ -312,6 +312,29 @@ class BranchTests(tests.TestCaseInTempDir):
         self.assertEqual(revid1, newbranch.last_revision())
         self.assertTrue(newbranch.repository.has_revision(revid2))
 
+    def test_pull_annotated_tag_for_existing_revision(self):
+        path, gitsha = self.make_onerev_branch()
+        gitrepo = GitRepo(path)
+        self.addCleanup(gitrepo.close)
+        newbranch = Branch.open(path).controldir.sprout("g").open_branch()
+        tag = Tag()
+        tag.name = b"sometag"
+        tag.tagger = b"Somebody <somebody@example.com>"
+        tag.message = b"Annotated tag"
+        tag.object = (Commit, gitsha)
+        tag.tag_time = 423423423
+        tag.tag_timezone = 0
+        gitrepo.object_store.add_object(tag)
+        gitrepo.refs[b"refs/tags/sometag"] = tag.id
+
+        newbranch.pull(Branch.open(path))
+
+        self.assertEqual(
+            {"sometag": default_mapping.revision_id_foreign_to_bzr(gitsha)},
+            newbranch.tags.get_tag_dict(),
+        )
+        self.assertEqual(tag, newbranch.repository._git[tag.id])
+
     def test_bzr_branch_bound_to_git(self):
         path, (_gitsha1, _gitsha2) = self.make_tworev_branch()
         wt = Branch.open(path).create_checkout("co")
