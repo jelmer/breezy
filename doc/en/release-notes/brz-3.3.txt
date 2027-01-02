@@ -27,6 +27,9 @@ brz 3.3.27
    not checked out, and reverting to a tree with submodules.
    (Jelmer Vernooĳ)
 
+ * git: Fix finding submodules that are inside of other submodules.
+   (Jelmer Vernooĳ)
+
  * user guide: the "Resolving conflicts" chapter now documents the
    ``bzr.mergetool.<name>`` configuration keys and the ``{base}``,
    ``{this}``, ``{other}``, ``{result}``, and ``{this_temp}``
