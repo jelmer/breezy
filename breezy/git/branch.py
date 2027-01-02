@@ -182,6 +182,7 @@ class InterTagsFromGitToLocalGit(InterTags):
         source_tag_refs = self.source.branch.get_tag_refs()
 
         target_repo = self.target.branch.repository
+        self._fetch_tag_objects(source_tag_refs, selector)
 
         for ref_name, tag_name, peeled, unpeeled in source_tag_refs:
             if selector and not selector(tag_name):
@@ -215,6 +216,23 @@ class InterTagsFromGitToLocalGit(InterTags):
                     continue
                 conflicts.append((tag_name, source_revid, target_revid))
         return updates, set(conflicts)
+
+    def _fetch_tag_objects(self, source_tag_refs, selector):
+        """Fetch annotated tags that the target only has the revision of."""
+        object_store = self.target.branch.repository._git.object_store
+        missing = [
+            unpeeled
+            for _ref_name, tag_name, peeled, unpeeled in source_tag_refs
+            if unpeeled is not None
+            and (selector is None or selector(tag_name))
+            and peeled in object_store
+            and unpeeled not in object_store
+        ]
+        if missing:
+            interrepo = _mod_repository.InterRepository.get(
+                self.source.branch.repository, self.target.branch.repository
+            )
+            interrepo.fetch_objects(lambda refs, depth=None: missing)
 
 
 class InterTagsFromGitToNonGit(InterTags):
